@@ -29,7 +29,7 @@ def test_handsome_build_product():
 
     assert p.id == "timehomme:TH2G8WJM900M"
     assert p.name == "페이드 텍스처 투웨이 점퍼"
-    assert p.type == "top"
+    assert p.type == "outer"
     assert p.category == "점퍼"
     assert p.price == 955000
     assert p.url.startswith("https://www.thehandsome.com/ko/PM/productDetail/TH2G8WJM900M?itmNo=")

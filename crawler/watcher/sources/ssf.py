@@ -28,6 +28,14 @@ IMG_RESIZE = "https://img.ssfshop.com/cmd/LB_750x1000/src/"  # 원본은 크기�
 _STD_SIZE_TYPE = {"TOP": "top", "BOTTOM": "bottom", "SHOES": "shoes"}
 
 
+def _refine_type(kind: str | None, name: str):
+    """사이트 표준 사이즈 구분은 아우터도 TOP 이라, 상품명으로 아우터인지 다시 본다."""
+    by_name = classify(name)
+    if kind is None or (kind == "top" and by_name == "outer"):
+        return by_name
+    return kind
+
+
 def parse_list(html: str) -> list[dict]:
     soup = BeautifulSoup(html, "html.parser")
     items, seen = [], set()
@@ -105,7 +113,7 @@ def build_product(brand_id: str, brand_name: str, item: dict, detail_html: str |
         images=images,
         price=item["price"],
         original_price=item["original_price"],
-        type=kind or classify(item["name"]),
+        type=_refine_type(kind, item["name"]),
         sizes=sizes,
         rank=rank,
     )

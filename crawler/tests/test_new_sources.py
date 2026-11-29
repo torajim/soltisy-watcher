@@ -74,7 +74,7 @@ def test_ssf_build_product():
     p = ssf.build_product("beaker", "BEAKER", item, read("ssf_detail.html"), rank=0)
     assert p.id == "beaker:GM0026091417942"
     assert p.brand_name == "ANCELLM · BEAKER"
-    assert p.type == "top"
+    assert p.type == "outer"  # 사이즈 구분은 TOP 이지만 상품명이 재킷
     assert len(p.images) == 7
 
 
@@ -86,7 +86,7 @@ def test_prada_parse_and_build():
     assert len(hits) == 3
     p = prada.build_product("prada", "PRADA", hits[0], "/kr/ko", rank=0)
     assert p.name == "가죽 코트"
-    assert p.type == "top"
+    assert p.type == "outer"
     assert p.price == 19700000 and p.original_price == 19700000
     assert p.url.startswith("https://www.prada.com/kr/ko/p/%EA%B0%80%EC%A3%BD") and p.url.endswith("UPS719_1967_F077U_S_OOO")
     assert p.images and all(u.endswith(prada.RENDITION) for u in p.images)

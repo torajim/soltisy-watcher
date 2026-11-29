@@ -343,34 +343,3 @@ jobs:
               body = `🤖 자동 복구를 시도했지만 고치지 못했어요 (또는 검증을 통과하지 못했어요).\n\n${summary}\n\n[실행 기록](${runUrl}) · 다시 시도하려면 이 이슈에서 \`auto-repair\` 라벨을 지우세요.`;
             }
             await github.rest.issues.createComment({ owner, repo, issue_number: Number(process.env.ISSUE), body });
-
-  # TEMP: 토큰이 워크플로에 보이고 실제로 동작하는지 확인 (이 PR 에서만, 머지 전에 제거)
-  token-smoke-test:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: read
-      issues: read
-    steps:
-      - name: Secret visibility
-        env:
-          HAS_API_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
-          HAS_OAUTH: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
-        run: echo "ANTHROPIC_API_KEY=$HAS_API_KEY CLAUDE_CODE_OAUTH_TOKEN=$HAS_OAUTH"
-      - uses: actions/checkout@v7
-      - id: claude
-        uses: anthropics/claude-code-action@v1
-        with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          github_token: ${{ github.token }}
-          claude_args: |
-            --max-turns 2
-            --json-schema '{"type":"object","properties":{"ok":{"type":"boolean"},"title":{"type":"string"}},"required":["ok","title"]}'
-          prompt: |
-            연결 확인용이에요. 도구를 쓰지 말고 ok=true, title="smoke test" 로 답하세요.
-      - name: Show result
-        env:
-          RESULT: ${{ steps.claude.outputs.structured_output }}
-        run: echo "structured_output=$RESULT"

@@ -1,0 +1,44 @@
+name: Token renewal reminder
+
+# 자동 복구용 CLAUDE_CODE_OAUTH_TOKEN 은 발급 후 1년이 지나면 만료된다.
+# 만료 14일 전부터 저장소 주인에게 할당된 이슈를 열어 GitHub 알림 메일이 가게 한다 (이미 열려 있으면 그대로 둔다).
+# 토큰을 갱신하면 아래 EXPIRES 를 새 만료일로 바꾼다.
+on:
+  schedule:
+    - cron: "0 0 * * 1" # 매주 월요일 09:00 (한국)
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+env:
+  EXPIRES: "2027-11-29" # 2026-11-29 발급
+  REMIND_DAYS: "14"
+
+jobs:
+  remind:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v9
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const expires = new Date(`${process.env.EXPIRES}T00:00:00+09:00`);
+            const daysLeft = Math.ceil((expires - Date.now()) / 86400000);
+            core.info(`토큰 만료까지 ${daysLeft}일`);
+            if (daysLeft > Number(process.env.REMIND_DAYS)) return;
+
+            const label = "token-renewal";
+            const { data: open } = await github.rest.issues.listForRepo({ owner, repo, labels: label, state: "open" });
+            if (open.length) return;
+            try { await github.rest.issues.createLabel({ owner, repo, name: label, color: "fbca04" }); } catch (e) { /* 이미 있음 */ }
+            const when = daysLeft > 0 ? `${daysLeft}일 뒤(${process.env.EXPIRES})에 만료돼요` : `${process.env.EXPIRES}에 이미 만료됐어요`;
+            const body = [
+              `수집 실패 자동 복구에 쓰는 \`CLAUDE_CODE_OAUTH_TOKEN\` 이 ${when}. 만료되면 자동 복구가 동작하지 않아요 (수집 자체는 계속 돼요).`,
+              "",
+              "갱신 방법:",
+              "1. 로컬 터미널에서 `claude setup-token` 을 실행해 새 토큰을 발급받아요.",
+              `2. [저장소 Actions 시크릿](${context.serverUrl}/${owner}/${repo}/settings/secrets/actions)에서 \`CLAUDE_CODE_OAUTH_TOKEN\` 을 새 값으로 바꿔요.`,
+              "3. `.github/workflows/token-reminder.yml` 의 `EXPIRES` 를 새 만료일(보통 1년 뒤)로 바꾸고 이 이슈를 닫아요. Claude 에게 부탁해도 돼요.",
+            ].join("\n");
+            await github.rest.issues.create({ owner, repo, title: "🔑 자동 복구 토큰 갱신 필요", body, labels: [label], assignees: [owner] });

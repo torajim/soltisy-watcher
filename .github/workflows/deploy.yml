@@ -311,12 +311,35 @@ jobs:
         uses: actions/github-script@v9
         env:
           RESULT: ${{ steps.claude.outputs.structured_output }}
+          CLAUDE_OUTCOME: ${{ steps.claude.outcome }}
+          EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
           ISSUE: ${{ steps.gate.outputs.issue }}
         with:
           script: |
+            const fs = require("fs");
             const { owner, repo } = context.repo;
+            const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
             let summary = "Claude 가 결과를 남기지 못했어요.";
             try { const r = JSON.parse(process.env.RESULT || "{}"); if (r.summary) summary = r.summary; } catch (e) { /* 그대로 */ }
-            const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
-            await github.rest.issues.createComment({ owner, repo, issue_number: Number(process.env.ISSUE),
-              body: `🤖 자동 복구를 시도했지만 고치지 못했어요 (또는 검증을 통과하지 못했어요).\n\n${summary}\n\n[실행 기록](${runUrl}) · 다시 시도하려면 이 이슈에서 \`auto-repair\` 라벨을 지우세요.` });
+
+            // Claude 실행 자체가 실패했으면 토큰 만료·오류일 가능성이 크다
+            let log = "";
+            try { if (process.env.EXECUTION_FILE) log = fs.readFileSync(process.env.EXECUTION_FILE, "utf8"); } catch (e) { /* 파일 없음 */ }
+            const authError = /401|403|authentication|unauthori[sz]ed|expired|invalid[ _-]?(api[ _-]?key|x-api-key|token|grant)|oauth/i.test(log);
+            let body;
+            if (process.env.CLAUDE_OUTCOME === "failure" && (authError || !process.env.RESULT)) {
+              body = [
+                `🔑 자동 복구용 Claude 가 실행되지 못했어요. ${authError ? "**토큰이 만료되었거나 잘못된 것으로 보여요.**" : "토큰 만료·오류일 수 있어요 (실행 기록에서 Claude 단계 로그를 확인하세요)."}`,
+                "",
+                "갱신 방법:",
+                "1. 로컬 터미널에서 `claude setup-token` 을 실행해 새 토큰을 발급받아요.",
+                `2. [저장소 Actions 시크릿](${context.serverUrl}/${owner}/${repo}/settings/secrets/actions)에서 \`CLAUDE_CODE_OAUTH_TOKEN\` 을 새 값으로 바꿔요.`,
+                "3. `.github/workflows/token-reminder.yml` 의 `EXPIRES` 날짜를 새 만료일로 바꿔요.",
+                "4. 이 이슈에서 `auto-repair` 라벨을 지우면 다음 예약 수집에서 다시 시도해요.",
+                "",
+                `[실행 기록](${runUrl})`,
+              ].join("\n");
+            } else {
+              body = `🤖 자동 복구를 시도했지만 고치지 못했어요 (또는 검증을 통과하지 못했어요).\n\n${summary}\n\n[실행 기록](${runUrl}) · 다시 시도하려면 이 이슈에서 \`auto-repair\` 라벨을 지우세요.`;
+            }
+            await github.rest.issues.createComment({ owner, repo, issue_number: Number(process.env.ISSUE), body });

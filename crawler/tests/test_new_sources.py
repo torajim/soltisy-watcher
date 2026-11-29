@@ -227,3 +227,95 @@ def test_ssf_pages_until_limit():
     src.limit = 2
     calls.clear()
     assert len(src.list_items()) == 2 and calls == [1]
+
+
+def _nuxt_html(root):
+    """테스트용: 값을 devalue 평탄화 배열로 만들어 __NUXT_DATA__ 스크립트에 넣는다."""
+    import json
+
+    arr = []
+
+    def add(v):
+        i = len(arr)
+        arr.append(None)
+        if isinstance(v, dict):
+            arr[i] = {k: add(x) for k, x in v.items()}
+        elif isinstance(v, list):
+            arr[i] = [add(x) for x in v]
+        else:
+            arr[i] = v
+        return i
+
+    add(root)
+    return f'<script type="application/json" id="__NUXT_DATA__">{json.dumps(arr)}</script>'
+
+
+def _hit(n):
+    return {
+        "objectID": f"P{n}",
+        "ProductName": {"ko_KR": f"셔츠 {n}"},
+        "UrlReconstructed": {"ko_KR": f"/p/shirt/P{n}"},
+        "Images": {"PLPBKG": f"https://img/{n}.jpg"},
+        "Price": {"Value": 1000},
+    }
+
+
+def test_prada_fetches_more_pages_from_algolia():
+    params = {"facetFilters": [["CategoriesEnriched:10182KR|false|false"]], "hitsPerPage": 2, "page": 0, "userToken": "anon"}
+    html = _nuxt_html(
+        {
+            "state": {
+                "genericConfigurations": {"algoliaPLPConfigurations": {"algoliaApplicationId": "APP", "algoliaApiKey": "KEY"}},
+                "alogoliaStore": {
+                    "initialAlgoliaState": {
+                        "PLP_KR": {"requestParams": [params], "results": [{"nbPages": 3, "hits": [_hit(0), _hit(1)]}]}
+                    }
+                },
+            }
+        }
+    )
+    q = prada.algolia_query(html)
+    assert q["app_id"] == "APP" and q["api_key"] == "KEY" and q["index"] == "PLP_KR" and q["nb_pages"] == 3
+
+    posts = []
+
+    class Http:
+        def get_text(self, url, **_):
+            return html
+
+        def post_json(self, url, json=None, headers=None, **_):
+            from urllib.parse import parse_qs
+
+            sent = parse_qs(json["requests"][0]["params"])
+            posts.append((url, headers["X-Algolia-API-Key"], json["requests"][0]["indexName"], sent))
+            page = int(sent["page"][0])
+            return {"results": [{"hits": [_hit(page * 2), _hit(page * 2 + 1)]}]}
+
+    src = prada.PradaSource("prada", "PRADA", Http(), category_path="/mens/new-in/c/10182KR.html", limit=5)
+    products = src.fetch()
+    assert [p.id for p in products] == [f"prada:P{n}" for n in range(5)]
+    assert [p.rank for p in products] == list(range(5))
+    # 첫 페이지는 HTML, 1·2 페이지만 Algolia. 페이지 수(nbPages=3)를 넘지 않는다
+    assert [int(s["page"][0]) for *_, s in posts] == [1, 2]
+    url, key, index, sent = posts[0]
+    assert url == "https://APP-dsn.algolia.net/1/indexes/*/queries" and key == "KEY" and index == "PLP_KR"
+    assert "userToken" not in sent and "CategoriesEnriched:10182KR" in sent["facetFilters"][0]
+
+
+def test_prada_keeps_first_page_when_algolia_fails():
+    html = _nuxt_html(
+        {
+            "algoliaPLPConfigurations": {"algoliaApplicationId": "APP", "algoliaApiKey": "KEY"},
+            "initialAlgoliaState": {"PLP_KR": {"requestParams": [{"page": 0}], "results": [{"nbPages": 5, "hits": [_hit(0)]}]}},
+        }
+    )
+
+    class Http:
+        def get_text(self, url, **_):
+            return html
+
+        def post_json(self, *a, **k):
+            raise RuntimeError("403")
+
+    src = prada.PradaSource("prada", "PRADA", Http(), category_path="/x.html", limit=10)
+    assert [p.id for p in src.fetch()] == ["prada:P0"]

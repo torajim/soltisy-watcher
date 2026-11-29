@@ -46,10 +46,17 @@ class Http:
         self.backoff = backoff  # 재시도 대기: backoff × 2^n 초
 
     def get(self, url: str, **kwargs) -> requests.Response:
+        return self.request("GET", url, **kwargs)
+
+    def post_json(self, url: str, **kwargs) -> dict:
+        return self.request("POST", url, **kwargs).json()
+
+    def request(self, method: str, url: str, **kwargs) -> requests.Response:
         last_error: Exception | None = None
         for attempt in range(self.retries):
             try:
-                resp = self.session.get(url, timeout=self.timeout, **kwargs)
+                send = self.session.get if method == "GET" else self.session.post
+                resp = send(url, timeout=self.timeout, **kwargs)
                 resp.raise_for_status()
                 if self.delay:
                     time.sleep(self.delay)
@@ -61,7 +68,7 @@ class Http:
                     detail = f" — {describe(e.response)}" if getattr(e, "response", None) is not None else ""
                 except Exception:  # 요약 실패로 원래 오류 처리가 막히지 않게 한다
                     detail = ""
-                log.warning("GET %s 실패 (%d/%d): %s%s", url, attempt + 1, self.retries, e, detail)
+                log.warning("%s %s 실패 (%d/%d): %s%s", method, url, attempt + 1, self.retries, e, detail)
                 if not _retryable(e):
                     break  # 404 등은 다시 요청해도 같으므로 바로 포기한다
                 if attempt + 1 < self.retries:

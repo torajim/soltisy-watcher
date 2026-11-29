@@ -82,7 +82,8 @@ jobs:
 
       - name: Check brand results
         id: check
-        if: steps.mode.outputs.crawl == 'true'
+        # 모든 브랜드가 실패하면 Crawl 단계가 실패로 끝나므로, 그때도 실패 목록을 남겨 자동 복구가 돌게 한다
+        if: always() && steps.mode.outputs.crawl == 'true' && hashFiles('site/data/products.json') != ''
         run: |
           failed=$(python3 -c "import json; d=json.load(open('site/data/products.json')); print(', '.join(b['name'] for b in d['brands'] if not b['ok']))")
           echo "failed=$failed" >> "$GITHUB_OUTPUT"

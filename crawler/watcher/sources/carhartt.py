@@ -13,7 +13,7 @@ import logging
 from ..classify import classify
 from ..measurements import normalize_all, parse_number
 from ..models import Product, SizeOption
-from .base import Http, Source
+from .base import DEFAULT_LIMIT, Http, Source
 
 log = logging.getLogger(__name__)
 
@@ -86,7 +86,7 @@ def build_product(brand_id: str, brand_name: str, item: dict, detail: dict | Non
 
 
 class CarharttSource(Source):
-    def __init__(self, brand_id: str, brand_name: str, http: Http, main_category_id: int, limit: int = 60):
+    def __init__(self, brand_id: str, brand_name: str, http: Http, main_category_id: int, limit: int = DEFAULT_LIMIT):
         super().__init__(brand_id, brand_name, http, limit)
         self.main_category_id = main_category_id
 

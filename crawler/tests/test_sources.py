@@ -391,3 +391,40 @@ def test_brands_config_genders():
             continue
         for gender, _ in gender_feeds(b):
             assert gender in ("men", "women"), b["id"]
+
+
+def test_run_keeps_brand_order_across_parallel_sites(tmp_path, monkeypatch):
+    """사이트별로 동시에 수집해도 결과 파일의 브랜드·상품 순서는 brands.toml 순서를 따른다."""
+    import threading
+    import time
+
+    from watcher import __main__ as main_mod
+    from watcher.models import Product
+
+    threads: dict[str, set[int]] = {}
+
+    class Src:
+        def __init__(self, conf):
+            self.conf = conf
+
+        def fetch(self):
+            threads.setdefault(self.conf["source"], set()).add(threading.get_ident())
+            time.sleep(0.01 if self.conf["id"] == "a" else 0)  # 먼저 시작한 브랜드가 늦게 끝나게
+            bid = self.conf["id"]
+            return [Product(id=f"{bid}:1", brand=bid, brand_name=bid, name="n", url="u", images=["i"], price=1, original_price=1, type="top")]
+
+    monkeypatch.setattr(main_mod, "create_source", lambda conf, http: Src(conf))
+    brands = [
+        {"id": "a", "name": "A", "source": "s1"},
+        {"id": "b", "name": "B", "source": "s2"},
+        {"id": "l", "name": "L", "source": "link", "url": "https://example.com"},
+        {"id": "c", "name": "C", "source": "s1"},
+    ]
+    out = tmp_path / "products.json"
+    ok = run(brands, out, http=object())
+
+    data = json.loads(out.read_text("utf-8"))
+    assert ok == 3
+    assert [b["id"] for b in data["brands"]] == ["a", "b", "l", "c"]
+    assert [p["id"] for p in data["products"]] == ["a:1", "b:1", "c:1"]
+    assert len(threads["s1"]) == 1  # 같은 사이트는 한 스레드에서 차례로

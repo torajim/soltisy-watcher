@@ -6,6 +6,7 @@ import json
 import logging
 import sys
 import tomllib
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -46,12 +47,13 @@ def merge_genders(products: list[dict]) -> list[dict]:
     return list(seen.values())
 
 
-def run(brands: list[dict], out: Path, only: set[str] | None = None, http: Http | None = None) -> int:
+def run(brands: list[dict], out: Path, only: set[str] | None = None, http: Http | None = None, workers: int = 6) -> int:
     """수집 후 JSON 을 쓴다. 성공한 브랜드 수를 반환한다.
 
     한 브랜드가 실패하면 기존 파일에 있던 그 브랜드의 상품을 유지한다.
+
+    `http` 를 주면 모든 브랜드가 그것을 쓴다 (테스트용). 없으면 사이트마다 따로 만든다.
     """
-    http = http or Http()
     previous: dict[str, list[dict]] = {}
     previous_updated: dict[str, str] = {}
     previous_ok: dict[str, bool] = {}
@@ -71,22 +73,18 @@ def run(brands: list[dict], out: Path, only: set[str] | None = None, http: Http 
 
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
-    products: list[dict] = []
-    brand_info = []
-    ok = 0
-    for conf in brands:
+    def crawl(conf: dict, http: Http) -> tuple[list[dict], dict]:
+        """브랜드 하나를 수집해 (상품 목록, 브랜드 정보) 를 돌려준다."""
         info = {"id": conf["id"], "name": conf["name"], "ok": False, "count": 0}
-        brand_info.append(info)
         if conf["source"] == "link":
             # 수집하지 않고 앱에 공식 페이지 바로가기 칩만 보여주는 브랜드
             info.update(ok=True, link=conf["url"])
-            continue
+            return [], info
         if only and conf["id"] not in only:
             # 이번에 수집 대상이 아닌 브랜드는 실패가 아니다. 이전 상태를 그대로 옮긴다.
             kept = previous.get(conf["id"], [])
-            products.extend(kept)
             info.update(ok=previous_ok.get(conf["id"], False), count=len(kept), updatedAt=previous_updated.get(conf["id"]))
-            continue
+            return list(kept), info
         feeds = gender_feeds(conf)
         fetched: list[dict] = []
         failed: list[str] = []
@@ -110,13 +108,37 @@ def run(brands: list[dict], out: Path, only: set[str] | None = None, http: Http 
                 kept = [p for p in kept if p.get("gender", "men") in (*failed, "unisex")]
             fetched.extend(kept)
         fetched = merge_genders(fetched)
-        products.extend(fetched)
         info["count"] = len(fetched)
         if failed:
             # 앱이 "N시간 전 데이터" 를 보여줄 수 있도록 마지막 성공 시각을 남긴다
             info["updatedAt"] = previous_updated.get(conf["id"])
         else:
             info.update(ok=True, updatedAt=now)
+        return fetched, info
+
+    # 같은 사이트(source)의 브랜드는 한 줄로 차례차례, 다른 사이트끼리는 동시에 수집한다.
+    # 사이트마다 요청 간격은 그대로라 한 사이트가 받는 부하는 늘지 않고, 전체 시간은 가장 오래 걸리는 사이트만큼으로 준다.
+    groups: dict[str, list[int]] = {}
+    for i, conf in enumerate(brands):
+        groups.setdefault(conf["source"], []).append(i)
+    results: list[tuple[list[dict], dict] | None] = [None] * len(brands)
+
+    def crawl_group(indices: list[int]) -> None:
+        group_http = http or Http()  # requests.Session 은 스레드 간 공유하지 않는다
+        for i in indices:
+            results[i] = crawl(brands[i], group_http)
+
+    with ThreadPoolExecutor(max_workers=max(1, min(workers, len(groups)))) as pool:
+        for future in [pool.submit(crawl_group, idx) for idx in groups.values()]:
+            future.result()
+
+    products: list[dict] = []
+    brand_info = []
+    ok = 0
+    for conf, (fetched, info) in zip(brands, results):  # type: ignore[misc]
+        products.extend(fetched)
+        brand_info.append(info)
+        if info["ok"] and conf["source"] != "link" and not (only and conf["id"] not in only):
             ok += 1
 
     out.parent.mkdir(parents=True, exist_ok=True)

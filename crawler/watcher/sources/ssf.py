@@ -16,11 +16,12 @@ from bs4 import BeautifulSoup
 from ..classify import classify
 from ..measurements import parse_number
 from ..models import Product, SizeOption
-from .base import Http, Source
+from .base import DEFAULT_LIMIT, Http, Source
 
 log = logging.getLogger(__name__)
 
 SITE = "https://m.ssfshop.com"
+MAX_PAGES = 10
 IMG_RESIZE = "https://img.ssfshop.com/cmd/LB_750x1000/src/"  # 원본은 크기가 커서 CDN 리사이즈본을 쓴다
 
 # 사이트의 표준 사이즈 구분 코드 → 사이즈 추천 유형
@@ -112,16 +113,30 @@ def build_product(brand_id: str, brand_name: str, item: dict, detail_html: str |
 
 class SsfSource(Source):
     def __init__(
-        self, brand_id: str, brand_name: str, http: Http, shop_path: str, category_no: str, brand_shop_no: str, brand_shop_id: str, limit: int = 60
+        self, brand_id: str, brand_name: str, http: Http, shop_path: str, category_no: str, brand_shop_no: str, brand_shop_id: str, limit: int = DEFAULT_LIMIT
     ):
         super().__init__(brand_id, brand_name, http, limit)
         self.list_url = f"{SITE}/{shop_path.strip('/')}/list"
         self.params = {"dspCtgryNo": category_no, "brandShopNo": brand_shop_no, "brndShopId": brand_shop_id}
 
+    def list_items(self) -> list[dict]:
+        """신상품순 목록. 한 페이지 60개라 limit 까지 currentPage 를 넘기며 모은다."""
+        items: list[dict] = []
+        seen: set[str] = set()
+        for page in range(1, MAX_PAGES + 1):
+            if len(items) >= self.limit:
+                break
+            batch = parse_list(self.http.get_text(self.list_url, params={**self.params, "currentPage": page}))
+            batch = [it for it in batch if it["god_no"] not in seen]
+            if not batch:  # 마지막 페이지를 넘기면 빈 목록이 온다
+                break
+            seen.update(it["god_no"] for it in batch)
+            items.extend(batch)
+        return items[: self.limit]
+
     def fetch(self) -> list[Product]:
-        items = parse_list(self.http.get_text(self.list_url, params=self.params))[: self.limit]  # 한 페이지 60개, 신상품순
         products = []
-        for item in items:
+        for item in self.list_items():
             try:
                 html = self.http.get_text(item["url"])
             except Exception as e:

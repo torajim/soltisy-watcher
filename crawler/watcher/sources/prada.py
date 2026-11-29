@@ -14,7 +14,7 @@ from urllib.parse import quote
 
 from ..classify import classify
 from ..models import Product
-from .base import Http, Source
+from .base import DEFAULT_LIMIT, Http, Source
 from .nuxt import extract_payload, find_lists, unflatten
 
 log = logging.getLogger(__name__)
@@ -87,7 +87,7 @@ def build_product(brand_id: str, brand_name: str, hit: dict, locale_path: str, r
 
 
 class PradaSource(Source):
-    def __init__(self, brand_id: str, brand_name: str, http: Http, category_path: str, locale_path: str = "/kr/ko", limit: int = 60):
+    def __init__(self, brand_id: str, brand_name: str, http: Http, category_path: str, locale_path: str = "/kr/ko", limit: int = DEFAULT_LIMIT):
         super().__init__(brand_id, brand_name, http, limit)
         self.url = SITE + locale_path + category_path
         self.locale_path = locale_path

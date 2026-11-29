@@ -14,7 +14,7 @@ import re
 
 from ..classify import classify
 from ..models import Product, SizeOption
-from .base import Http, Source
+from .base import DEFAULT_LIMIT, Http, Source
 
 log = logging.getLogger(__name__)
 
@@ -80,7 +80,7 @@ def build_product(brand_id: str, brand_name: str, item: dict, stock_list: list[d
 
 
 class TheHyundaiSource(Source):
-    def __init__(self, brand_id: str, brand_name: str, http: Http, brand_code: str, sect_id: int, sex: str = "", limit: int = 60):
+    def __init__(self, brand_id: str, brand_name: str, http: Http, brand_code: str, sect_id: int, sex: str = "", limit: int = DEFAULT_LIMIT):
         super().__init__(brand_id, brand_name, http, limit)
         self.brand_code = brand_code
         self.sect_id = sect_id  # 브랜드관 페이지 번호 (hi.thehyundai.com/brand/{sect_id}), Referer 용

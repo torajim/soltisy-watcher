@@ -77,3 +77,28 @@ def test_measurement_names_with_english_note():
     )
     assert got == {"length": 64.0, "sleeve": 64.0, "waist": 40.0, "hem": 24.0}
     assert normalize_all([("소매장", 60), ("소매입구", 11), ("앞밑위", 29)]) == {"sleeve": 60.0, "rise": 29.0}
+
+
+def test_adererror_list_skips_a_page_without_new_products():
+    """새 상품이 없는 페이지가 하나 끼어 있어도 다음 페이지까지 넘긴다 (연달아 두 번이면 끝)."""
+    base = load("adererror_list.json")
+
+    def page(offset):
+        data = json.loads(json.dumps(base))
+        for g in data["data"]["grid_info"]:
+            g["product_idx"] += offset
+        return data
+
+    pages = [page(0), page(0), page(100000), page(100000), page(100000), page(200000)]
+    calls = []
+
+    class FakeHttp:
+        def get_json(self, url, params=None, **_):
+            calls.append(params["last_idx"])
+            return pages[len(calls) - 1]
+
+    src = adererror.AderErrorSource("adererror", "ADER ERROR", FakeHttp(), header_idx=1, limit=10_000)
+    items = src.list_items()
+    per_page = len(adererror.list_products(base["data"]))
+    assert len(items) == per_page * 2  # 0 페이지 + 100000 페이지, 200000 은 연속 2번 중복 뒤라 받지 않음
+    assert len(calls) == 5

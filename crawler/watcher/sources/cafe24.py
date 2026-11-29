@@ -16,7 +16,7 @@ from bs4 import BeautifulSoup
 from ..classify import classify
 from ..measurements import normalize_all, parse_number
 from ..models import Product, SizeOption
-from .base import Http, Source
+from .base import DEFAULT_LIMIT, Http, Source
 
 log = logging.getLogger(__name__)
 
@@ -225,7 +225,7 @@ def build_product(brand_id: str, brand_name: str, item: dict, detail_html: str |
 
 class Cafe24Source(Source):
     def __init__(
-        self, brand_id: str, brand_name: str, http: Http, base_url: str, new_category_no: int, limit: int = 60, sort_method: int | None = None
+        self, brand_id: str, brand_name: str, http: Http, base_url: str, new_category_no: int, limit: int = DEFAULT_LIMIT, sort_method: int | None = None
     ):
         super().__init__(brand_id, brand_name, http, limit)
         self.base_url = base_url.rstrip("/")

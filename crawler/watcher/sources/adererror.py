@@ -12,7 +12,7 @@ import logging
 from ..classify import classify
 from ..measurements import normalize_all
 from ..models import Product, SizeOption
-from .base import Http, Source
+from .base import DEFAULT_LIMIT, Http, Source
 
 log = logging.getLogger(__name__)
 
@@ -20,7 +20,7 @@ SITE = "https://www.adererror.com"
 API = f"{SITE}/_api"
 CDN = "https://d31flwjaqugbgy.cloudfront.net/s3-cloud-bucket-ader-user"
 MAX_IMAGES = 8
-MAX_PAGES = 15
+MAX_PAGES = 40  # 한 번에 12칸(상품 6~8개)씩 온다
 HEADERS = {"country": "KR", "X-Requested-With": "XMLHttpRequest", "Accept": "application/json"}
 IN_STOCK = {"STIN", "STCL"}  # STIN 재고 있음 · STCL 품절 임박(수량 적음) · STSO 품절
 
@@ -110,7 +110,7 @@ def build_product(brand_id: str, brand_name: str, item: dict, detail: dict | Non
 
 
 class AderErrorSource(Source):
-    def __init__(self, brand_id: str, brand_name: str, http: Http, header_idx: int, limit: int = 60):
+    def __init__(self, brand_id: str, brand_name: str, http: Http, header_idx: int, limit: int = DEFAULT_LIMIT):
         super().__init__(brand_id, brand_name, http, limit)
         self.header_idx = header_idx
 
@@ -118,6 +118,7 @@ class AderErrorSource(Source):
         items: list[dict] = []
         seen: set[int] = set()
         last_idx = 0
+        stale = 0
         for _ in range(MAX_PAGES):
             if len(items) >= self.limit:
                 break
@@ -135,7 +136,10 @@ class AderErrorSource(Source):
             seen.update(g["product_idx"] for g in new)
             items.extend(new)
             last_idx += len(grid)
-            if not new:
+            # 색상별 칸이 여러 페이지에 걸쳐 반복돼 새 상품이 없는 페이지가 가끔 끼어 있다.
+            # 그런 페이지가 연달아 나올 때만 끝으로 본다.
+            stale = 0 if new else stale + 1
+            if stale >= 2:
                 break
         return items[: self.limit]
 

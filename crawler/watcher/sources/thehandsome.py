@@ -12,7 +12,7 @@ import logging
 from ..classify import classify
 from ..measurements import normalize_all
 from ..models import Product, SizeOption
-from .base import Http, Source
+from .base import DEFAULT_LIMIT, Http, Source
 
 log = logging.getLogger(__name__)
 
@@ -115,7 +115,7 @@ def build_product(brand_id: str, brand_name: str, goods: dict, detail: dict | No
 
 
 class TheHandsomeSource(Source):
-    def __init__(self, brand_id: str, brand_name: str, http: Http, brand_no: str, limit: int = 60):
+    def __init__(self, brand_id: str, brand_name: str, http: Http, brand_no: str, limit: int = DEFAULT_LIMIT):
         super().__init__(brand_id, brand_name, http, limit)
         self.brand_no = brand_no
 

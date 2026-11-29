@@ -199,3 +199,31 @@ def test_get_json_retries_non_json_then_reports_body(monkeypatch):
         assert "점검 중" in str(e) and "HTTP 200" in str(e)
     else:
         raise AssertionError("JSON 이 아니면 실패해야 함")
+
+
+def test_ssf_pages_until_limit():
+    page1 = read("ssf_list.html")
+    first = ssf.parse_list(page1)
+    calls = []
+
+    class PagedHttp:
+        def get_text(self, url, params=None, **_):
+            if "/list" in url:
+                calls.append(params["currentPage"])
+                if params["currentPage"] == 1:
+                    return page1
+                if params["currentPage"] == 2:  # 두 번째 페이지: 겹치는 상품 1개 + 새 상품 1개
+                    return page1.replace(first[1]["god_no"], "GMNEW0000000001")
+                return "<ul></ul>"
+            return ""
+
+    src = ssf.SsfSource("beaker", "BEAKER", PagedHttp(), shop_path="BEAKER/MEN", category_no="X", brand_shop_no="Y", brand_shop_id="Z", limit=1000)
+    items = src.list_items()
+    assert calls == [1, 2, 3]
+    ids = [it["god_no"] for it in items]
+    assert len(ids) == len(set(ids)) == len(first) + 1
+    assert "GMNEW0000000001" in ids
+
+    src.limit = 2
+    calls.clear()
+    assert len(src.list_items()) == 2 and calls == [1]

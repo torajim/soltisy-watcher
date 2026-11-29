@@ -88,10 +88,14 @@ class Http:
         return resp.text
 
 
+# 브랜드(성별 피드)마다 가져올 신상품 수. brands.toml 에서 limit 을 적지 않으면 이 값을 쓴다.
+DEFAULT_LIMIT = 120
+
+
 class Source(ABC):
     """브랜드 한 곳의 신상품을 가져오는 어댑터. 새 사이트 유형은 이 클래스를 상속해 추가한다."""
 
-    def __init__(self, brand_id: str, brand_name: str, http: Http, limit: int = 60):
+    def __init__(self, brand_id: str, brand_name: str, http: Http, limit: int = DEFAULT_LIMIT):
         self.brand_id = brand_id
         self.brand_name = brand_name
         self.http = http

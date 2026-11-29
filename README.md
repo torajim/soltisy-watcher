@@ -86,6 +86,18 @@ python3 -m http.server 8000    # http://localhost:8000
 실패가 계속되면 같은 이슈에 댓글이 달리고, 모든 브랜드가 정상으로 돌아오면 이슈가 자동으로 닫힙니다.
 메일이 오지 않으면 GitHub **Settings → Notifications** 에서 *Participating* 알림의 Email 이 켜져 있는지 확인하세요.
 
+### 수집 실패 자동 복구 (Claude)
+
+브랜드 수집이 실패하면 같은 실행의 `repair` 작업이 GitHub 러너 위에서 [Claude Code Action](https://github.com/anthropics/claude-code-action)으로 원인을 찾아 고칩니다.
+
+1. 수집 로그의 경고·오류 줄을 Claude 에게 넘기고, Claude 는 러너에서 사이트를 직접 확인해 `crawler/` 만 수정합니다.
+2. 워크플로가 다시 확인합니다: 바뀐 파일이 `crawler/` 안에만 있는지, `pytest` 통과, 실패했던 브랜드가 실제로 수집되는지.
+3. 통과하면 PR 을 만들어 바로 머지하고 알림 이슈에 링크를 남깁니다. 못 고치면 Claude 의 진단을 알림 이슈에 댓글로 남깁니다.
+
+- 봇 차단(Akamai·Cloudflare 403)이나 일시적인 타임아웃은 우회하지 않고 진단만 남깁니다.
+- 열린 알림 이슈 하나당 한 번만 시도합니다 (이슈에 `auto-repair` 라벨이 붙음). 다시 시도하려면 라벨을 지우면 다음 예약 실행에서 다시 합니다.
+- **설정**: 저장소 **Settings → Secrets and variables → Actions** 에 `ANTHROPIC_API_KEY`(API 사용량 과금) 또는 `CLAUDE_CODE_OAUTH_TOKEN`(Claude 구독, 로컬에서 `claude setup-token` 으로 발급) 중 하나를 넣습니다. [Claude GitHub App](https://github.com/apps/claude) 이 저장소에 설치되어 있어야 PR 을 만들 수 있습니다. 시크릿이 없으면 이 단계는 건너뜁니다.
+
 ## 폰에 설치하기
 
 앱스토어 배포 없이 웹 앱을 홈 화면에 추가해서 씁니다.

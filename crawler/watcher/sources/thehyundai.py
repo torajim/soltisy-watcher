@@ -21,7 +21,7 @@ log = logging.getLogger(__name__)
 SITE = "https://hi.thehyundai.com"
 IMG = "https://image.thehyundai.com"
 FASHION_CATEGORY = "400003"
-PAGE_SIZE = 40
+PAGE_SIZE = 36  # API 최대값 (2026-11 부터 37 이상이면 400)
 SEX_CODES = {"men": "1", "women": "2"}
 
 

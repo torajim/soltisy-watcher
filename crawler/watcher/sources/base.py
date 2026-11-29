@@ -56,7 +56,12 @@ class Http:
                 return resp
             except requests.RequestException as e:
                 last_error = e
-                log.warning("GET %s 실패 (%d/%d): %s", url, attempt + 1, self.retries, e)
+                # 400 등은 본문에 원인이 적혀 있는 경우가 많아 (예: 파라미터 제한) 함께 남긴다
+                try:
+                    detail = f" — {describe(e.response)}" if getattr(e, "response", None) is not None else ""
+                except Exception:  # 요약 실패로 원래 오류 처리가 막히지 않게 한다
+                    detail = ""
+                log.warning("GET %s 실패 (%d/%d): %s%s", url, attempt + 1, self.retries, e, detail)
                 if not _retryable(e):
                     break  # 404 등은 다시 요청해도 같으므로 바로 포기한다
                 if attempt + 1 < self.retries:

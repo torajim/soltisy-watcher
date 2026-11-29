@@ -51,22 +51,6 @@ jobs:
         working-directory: site
         run: npm test
 
-      - name: "TEMP probe PEER on runner"
-        if: github.event_name == 'pull_request'
-        continue-on-error: true
-        working-directory: crawler
-        run: |
-          curl -s -o /dev/null -m 20 -w "hi.thehyundai.com %{http_code} connect=%{time_connect}\n" https://hi.thehyundai.com/ || echo "hi curl exit $?"
-          curl -s -o /dev/null -m 20 -w "www.thehyundai.com %{http_code}\n" https://www.thehyundai.com/ || echo "www curl exit $?"
-          curl -s -o /dev/null -m 20 -w "image.thehyundai.com %{http_code}\n" https://image.thehyundai.com/ || echo "image curl exit $?"
-          getent hosts hi.thehyundai.com; curl -s -m 10 https://ipinfo.io/json | head -c 300; echo
-          python -c "
-          import logging; logging.basicConfig(level=logging.INFO)
-          from watcher.sources.base import Http
-          from watcher.sources.thehyundai import TheHyundaiSource
-          print('men', len(TheHyundaiSource('peer','PEER',Http(),'M00021',547338,'men',limit=10).fetch()))
-          "
-
       # 한 브랜드가 실패해도 이전 배포본의 그 브랜드 데이터를 유지하기 위해 먼저 받아온다
       # push(머지) 배포는 이 데이터를 그대로 다시 올리기만 한다.
       - name: Fetch previous data

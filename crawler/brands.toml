@@ -59,6 +59,23 @@ brand_no = "BR03"
 gender = "women"
 limit = 60
 
+# 마인·더캐시미어 (더한섬 여성 브랜드). 더캐시미어의 남성 라인은 상품의 전시 카테고리로 남성으로 분류된다
+[[brand]]
+id = "mine"
+name = "MINE"
+source = "thehandsome"
+brand_no = "BR02"
+gender = "women"
+limit = 60
+
+[[brand]]
+id = "thecashmere"
+name = "THE CASHMERE"
+source = "thehandsome"
+brand_no = "BR08"
+gender = "women"
+limit = 60
+
 # 편집숍: 신상품 카테고리가 없어 '전체보기'(255)를 신상품순(sort_method=5)으로 정렬해 가져온다
 [[brand]]
 id = "sculpstore"

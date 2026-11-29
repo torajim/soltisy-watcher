@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from typing import Literal
 
-ProductType = Literal["top", "bottom", "shoes", "etc"]
+ProductType = Literal["outer", "top", "bottom", "shoes", "etc"]
 
 
 @dataclass

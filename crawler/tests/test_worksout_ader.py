@@ -23,7 +23,7 @@ def test_carhartt_build_product_with_measurements():
     assert p.url == "https://www.carhartt-wip.co.kr/products/336449"
     assert p.name == "OG SANTA FE JACKET"
     assert p.color == "BLACK/BLACK STONE CANVAS"
-    assert p.type == "top"
+    assert p.type == "outer"
     assert p.price == p.original_price == 468000
     assert p.images[0].endswith("-1.jpg") and len(p.images) == len(set(p.images))
     assert [s.label for s in p.sizes] == ["XS", "S", "M", "L", "XL"]

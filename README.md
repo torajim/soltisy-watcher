@@ -97,6 +97,7 @@ python3 -m http.server 8000    # http://localhost:8000
 - 봇 차단(Akamai·Cloudflare 403)이나 일시적인 타임아웃은 우회하지 않고 진단만 남깁니다.
 - 열린 알림 이슈 하나당 한 번만 시도합니다 (이슈에 `auto-repair` 라벨이 붙음). 다시 시도하려면 라벨을 지우면 다음 예약 실행에서 다시 합니다.
 - **설정**: 저장소 **Settings → Secrets and variables → Actions** 에 `ANTHROPIC_API_KEY`(API 사용량 과금) 또는 `CLAUDE_CODE_OAUTH_TOKEN`(Claude 구독, 로컬에서 `claude setup-token` 으로 발급) 중 하나를 넣습니다. 시크릿이 없으면 이 단계는 건너뜁니다.
+- **토큰 만료**: `CLAUDE_CODE_OAUTH_TOKEN` 은 1년 뒤 만료됩니다. `token-reminder` 워크플로가 만료 14일 전부터 `🔑 자동 복구 토큰 갱신 필요` 이슈를 열어 알려줍니다. 갱신 후 `.github/workflows/token-reminder.yml` 의 `EXPIRES` 를 새 만료일로 바꾸세요. 토큰이 만료·오류로 실패하면 알림 이슈에 갱신 방법이 댓글로 남습니다.
 
 ## 폰에 설치하기
 

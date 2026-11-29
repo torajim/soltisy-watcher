@@ -101,8 +101,7 @@ category_no = "SFMA31A41"
 [[brand]]
 id = "prada"
 name = "PRADA"
-source = "prada"
-limit = 40  # 사이트가 ?page= 를 무시해 첫 페이지(현재 40개)만 받을 수 있다
+source = "prada"  # 첫 페이지 40개 뒤는 페이지가 쓰는 Algolia 검색으로 이어 받는다
 
 [brand.men]
 category_path = "/mens/new-in/c/10182KR.html"

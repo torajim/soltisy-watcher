@@ -2,7 +2,8 @@
 
 export const TYPE_FILTERS = [
   { id: "all", label: "전체" },
-  { id: "top", label: "상의·아우터" },
+  { id: "outer", label: "아우터" },
+  { id: "top", label: "상의" },
   { id: "bottom", label: "하의" },
   { id: "shoes", label: "신발" },
   { id: "etc", label: "잡화" },

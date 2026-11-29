@@ -29,7 +29,7 @@ def test_zara_build_product_from_detail():
     assert p.id == f"zara:{comp['id']}"
     assert p.url.startswith("https://www.zara.com/kr/ko/") and f"-p{comp['seo']['seoProductId']}.html?v1=" in p.url
     assert p.price == 329900
-    assert p.type == "top"
+    assert p.type == "outer"
     assert p.images and all(u.startswith("https://static.zara.net/") and "{width}" not in u for u in p.images)
     assert not any(u.endswith(".m3u8") for u in p.images)
     s = p.sizes[0]
@@ -56,7 +56,7 @@ def test_uniqlo_build_product_with_stock():
     p = uniqlo.build_product("uniqlo", "UNIQLO", item, load("uniqlo_l2s.json")["result"], rank=0)
     assert p.id == "uniqlo:E491662-000"
     assert p.url.startswith("https://www.uniqlo.com/kr/ko/products/E491662-000/00?colorDisplayCode=")
-    assert p.type == "top"  # 블루종
+    assert p.type == "outer"  # 블루종
     labels = [s.label for s in p.sizes]
     assert labels[:3] == ["XS", "S", "M"]
     assert len(labels) == len(set(labels))
@@ -78,7 +78,7 @@ def test_thehyundai_build_product():
     p = thehyundai.build_product("peer", "PEER", items[0], stock, rank=0)
     assert p.url == f"https://hi.thehyundai.com/product/{items[0]['slitmCd']}"
     assert p.images[0].startswith("https://image.thehyundai.com/")
-    assert p.type == "top"  # 재킷/점퍼
+    assert p.type == "outer"  # 재킷/점퍼
     assert p.brand_name.endswith(" · PEER")
     assert [s.label for s in p.sizes] == ["M", "L", "XL"]
     assert p.color == "네이비"

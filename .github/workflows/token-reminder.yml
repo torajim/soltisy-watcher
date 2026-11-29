@@ -7,7 +7,6 @@ on:
   schedule:
     - cron: "0 0 * * 1" # 매주 월요일 09:00 (한국)
   workflow_dispatch:
-  pull_request: # TEMP
 
 permissions:
   issues: write

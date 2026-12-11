@@ -428,3 +428,58 @@ def test_run_keeps_brand_order_across_parallel_sites(tmp_path, monkeypatch):
     assert [b["id"] for b in data["brands"]] == ["a", "b", "l", "c"]
     assert [p["id"] for p in data["products"]] == ["a:1", "b:1", "c:1"]
     assert len(threads["s1"]) == 1  # 같은 사이트는 한 스레드에서 차례로
+
+
+# ---------- 봇 차단 처리 ----------
+
+
+def test_http_raises_blocked_on_challenge_redirect(monkeypatch):
+    from watcher.sources import base
+
+    http, sleeps = _http_with([200], monkeypatch)
+    resp = _Resp(200)
+    resp.url = "https://veritas-hub.cafe24.com/challenge?return=x"
+    http.session.get = lambda url, **kw: resp
+    with pytest.raises(base.SiteBlockedError):
+        http.get("https://www.sculpstore.com/product/list.html")
+    # 챌린지는 다시 요청해도 같으므로 재시도하지 않는다
+    assert sleeps == []
+
+
+def test_http_allows_same_host_redirect(monkeypatch):
+    http, _ = _http_with([200], monkeypatch)
+    resp = _Resp(200)
+    resp.url = "https://www.sculpstore.com/product/list.html?page=1"
+    http.session.get = lambda url, **kw: resp
+    assert http.get("https://sculpstore.com/product/list.html").status_code == 200
+
+
+def test_handsome_fails_whole_brand_when_access_restricted():
+    import requests
+
+    from watcher.sources.base import SiteBlockedError
+
+    lst = load_json("handsome_list.json")
+
+    def forbidden(_params):
+        raise requests.HTTPError("403", response=_Resp(403))
+
+    http = FakeHttp({"categoryGoodsList": lst, "/goods/": forbidden})
+    src = thehandsome.TheHandsomeSource("time", "TIME", http, brand_no="BR01", limit=10)
+    # 403 을 상품 하나의 실패로 보고 건너뛰면 일부만 수집된 목록이 성공으로 올라간다
+    with pytest.raises(SiteBlockedError):
+        src.fetch()
+
+
+def test_cafe24_fails_whole_brand_when_detail_blocked():
+    from watcher.sources.base import SiteBlockedError
+
+    list_html = read("cafe24_list.html")
+
+    def blocked(_params):
+        raise SiteBlockedError("challenge")
+
+    http = FakeHttp({"list.html": list_html, "detail.html": blocked})
+    src = cafe24.Cafe24Source("solidhomme", "SOLID HOMME", http, base_url="https://www.solidhomme.com", new_category_no=83, limit=5)
+    with pytest.raises(SiteBlockedError):
+        src.fetch()

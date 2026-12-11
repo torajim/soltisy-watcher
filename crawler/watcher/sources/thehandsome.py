@@ -12,7 +12,7 @@ import logging
 from ..classify import classify
 from ..measurements import normalize_all
 from ..models import Product, SizeOption
-from .base import DEFAULT_LIMIT, Http, Source
+from .base import DEFAULT_LIMIT, Http, SiteBlockedError, Source, is_access_denied
 
 log = logging.getLogger(__name__)
 
@@ -147,8 +147,14 @@ class TheHandsomeSource(Source):
     def _payload(self, url: str) -> dict | None:
         try:
             data = self.http.get_json(url)
-        except Exception as e:  # 상세 하나 실패로 전체를 버리지 않는다
-            log.warning("%s: %s", url, e)
+        except SiteBlockedError:
+            raise
+        except Exception as e:
+            if is_access_denied(e):
+                # 403 'Access Restricted' 는 상품 하나가 아니라 사이트가 이 서버를 막은 것이다.
+                # 건너뛰면 일부만 수집된 목록이 성공으로 올라가므로, 브랜드 수집을 실패시켜 이전 데이터를 유지한다.
+                raise SiteBlockedError(f"더한섬이 접근을 막았어요 (HTTP 403): {url}") from e
+            log.warning("%s: %s", url, e)  # 상세 하나 실패로 전체를 버리지 않는다
             return None
         return data.get("payload") if data.get("code") == "0000" else None
 

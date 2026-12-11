@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import time
 from abc import ABC, abstractmethod
+from urllib.parse import urlsplit
 
 import requests
 
@@ -14,6 +15,26 @@ USER_AGENT = (
     "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 "
     "(KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1 soltisy-watcher"
 )
+
+
+class SiteBlockedError(RuntimeError):
+    """사이트가 봇 차단(403 접근 제한, 확인용 챌린지 페이지 등)으로 요청을 막았다.
+
+    우회하지 않는다. 일부만 받은 목록을 성공으로 올리지 않도록 브랜드 수집을 통째로 실패시켜
+    이전 데이터를 유지하게 한다.
+    """
+
+
+def is_access_denied(error: Exception) -> bool:
+    """HTTP 403 응답인지. 더한섬(CloudFront)은 요청이 많을 때 403 'Access Restricted' 를 준다."""
+    resp = getattr(error, "response", None)
+    return resp is not None and getattr(resp, "status_code", None) == 403
+
+
+def challenge_redirect(requested: str, final: str) -> bool:
+    """요청이 다른 호스트의 챌린지 페이지로 넘어갔는지 (예: Cafe24 의 veritas-hub.cafe24.com/challenge)."""
+    req, fin = urlsplit(requested), urlsplit(final)
+    return bool(fin.netloc) and fin.netloc != req.netloc and "challenge" in fin.path.lower()
 
 
 def _retryable(error: requests.RequestException) -> bool:
@@ -58,6 +79,10 @@ class Http:
                 send = self.session.get if method == "GET" else self.session.post
                 resp = send(url, timeout=self.timeout, **kwargs)
                 resp.raise_for_status()
+                final_url = getattr(resp, "url", None) or url
+                if challenge_redirect(url, final_url):
+                    # 상품 대신 봇 확인 페이지가 온 것. 재시도·우회하지 않고 바로 알린다
+                    raise SiteBlockedError(f"봇 차단 확인 페이지로 이동했어요: {url} → {final_url}")
                 if self.delay:
                     time.sleep(self.delay)
                 return resp

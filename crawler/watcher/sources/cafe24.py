@@ -16,7 +16,7 @@ from bs4 import BeautifulSoup
 from ..classify import classify
 from ..measurements import normalize_all, parse_number
 from ..models import Product, SizeOption
-from .base import DEFAULT_LIMIT, Http, Source
+from .base import DEFAULT_LIMIT, Http, SiteBlockedError, Source
 
 log = logging.getLogger(__name__)
 
@@ -256,6 +256,8 @@ class Cafe24Source(Source):
         for item in self.list_items():
             try:
                 html = self.http.get_text(f"{self.base_url}/product/detail.html", params={"product_no": item["product_no"], "cate_no": self.cate_no})
+            except SiteBlockedError:
+                raise  # 봇 차단이면 일부만 수집된 목록을 올리지 않고 브랜드 수집을 실패시킨다
             except Exception as e:
                 log.warning("상세 실패 %s: %s", item["product_no"], e)
                 html = None

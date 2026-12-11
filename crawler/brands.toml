@@ -72,14 +72,15 @@ source = "thehandsome"
 brand_no = "BR08"
 gender = "women"
 
-# 편집숍: 신상품 카테고리가 없어 '전체보기'(255)를 신상품순(sort_method=5)으로 정렬해 가져온다
+# 스컬프스토어는 2026-12-04 부터 GitHub 서버의 목록 요청이 Cafe24 봇 확인 페이지(veritas-hub.cafe24.com/challenge)로
+# 넘어가 자동 수집이 막혀 바로가기만 둔다. 막힘이 풀리면 아래처럼 바꾸면 된다 (편집숍이라 신상품 카테고리가 없어
+# '전체보기'(255)를 신상품순(sort_method=5)으로 정렬해 가져온다):
+#   source = "cafe24" / base_url = "https://www.sculpstore.com" / new_category_no = 255 / sort_method = 5
 [[brand]]
 id = "sculpstore"
 name = "SCULP STORE"
-source = "cafe24"
-base_url = "https://www.sculpstore.com"
-new_category_no = 255
-sort_method = 5
+source = "link"
+url = "https://www.sculpstore.com/"
 
 # 비이커 남성·여성 신상품 (SSF SHOP)
 [[brand]]

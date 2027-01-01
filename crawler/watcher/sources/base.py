@@ -37,6 +37,15 @@ def challenge_redirect(requested: str, final: str) -> bool:
     return bool(fin.netloc) and fin.netloc != req.netloc and "challenge" in fin.path.lower()
 
 
+# 웹 방화벽이 HTTP 200 으로 돌려주는 차단 안내문 (예: 더현대Hi)
+_FIREWALL_TEXT = "Web firewall security policies"
+
+
+def is_firewall_page(resp: requests.Response) -> bool:
+    """상품 대신 웹 방화벽 차단 안내문이 왔는지. 상태 코드가 200 이라 본문으로 구분한다."""
+    return _FIREWALL_TEXT in (getattr(resp, "text", "") or "")[:2000]
+
+
 def _retryable(error: requests.RequestException) -> bool:
     """연결 오류·타임아웃·5xx·429 만 재시도한다."""
     resp = getattr(error, "response", None)
@@ -107,6 +116,9 @@ class Http:
             try:
                 return resp.json()
             except ValueError:
+                if is_firewall_page(resp):
+                    # 사이트가 막은 것. 재시도·우회하지 않고 바로 알린다
+                    raise SiteBlockedError(f"웹 방화벽이 요청을 막았어요: {describe(resp)}") from None
                 summary = describe(resp)
                 log.warning("GET %s: JSON 이 아닌 응답 (%d/%d): %s", url, attempt + 1, self.retries, summary)
                 if attempt + 1 < self.retries:

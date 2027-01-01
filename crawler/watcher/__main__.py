@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .sources import Http, create_source
+from .sources.base import SiteBlockedError
 
 ROOT = Path(__file__).resolve().parent.parent
 log = logging.getLogger("watcher")
@@ -88,6 +89,7 @@ def run(brands: list[dict], out: Path, only: set[str] | None = None, http: Http 
         feeds = gender_feeds(conf)
         fetched: list[dict] = []
         failed: list[str] = []
+        blocked: list[str] = []
         for gender, feed_conf in feeds:
             try:
                 got = create_source(feed_conf, http).fetch()
@@ -97,6 +99,10 @@ def run(brands: list[dict], out: Path, only: set[str] | None = None, http: Http 
                     p.gender = p.gender or gender
                 fetched.extend(p.to_json() for p in got)
                 log.info("%s/%s: %d개", conf["id"], gender, len(got))
+            except SiteBlockedError as e:
+                log.error("%s/%s 사이트가 수집을 막음 — 이전 데이터 유지: %s", conf["id"], gender, e)
+                failed.append(gender)
+                blocked.append(gender)
             except Exception:
                 log.exception("%s/%s 수집 실패 — 이전 데이터 유지", conf["id"], gender)
                 failed.append(gender)
@@ -112,6 +118,9 @@ def run(brands: list[dict], out: Path, only: set[str] | None = None, http: Http 
         if failed:
             # 앱이 "N시간 전 데이터" 를 보여줄 수 있도록 마지막 성공 시각을 남긴다
             info["updatedAt"] = previous_updated.get(conf["id"])
+            if blocked == failed:
+                # 코드 문제가 아니라 사이트가 막은 것. 알림과 자동 복구에서 수집 실패와 따로 다룬다
+                info["blocked"] = True
         else:
             info.update(ok=True, updatedAt=now)
         return fetched, info

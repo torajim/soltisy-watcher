@@ -483,3 +483,57 @@ def test_cafe24_fails_whole_brand_when_detail_blocked():
     src = cafe24.Cafe24Source("solidhomme", "SOLID HOMME", http, base_url="https://www.solidhomme.com", new_category_no=83, limit=5)
     with pytest.raises(SiteBlockedError):
         src.fetch()
+
+
+FIREWALL_PAGE = (
+    "<br> <br> <center> <h2> The request / response that are contrary to the Web firewall security policies"
+    " have been blocked. </h2> </center>"
+)
+
+
+def test_http_raises_blocked_on_firewall_page(monkeypatch):
+    from watcher.sources import base
+
+    http, sleeps = _http_with([200], monkeypatch)
+    resp = _Resp(200)
+    resp.text, resp.content, resp.headers, resp.url = FIREWALL_PAGE, FIREWALL_PAGE.encode(), {}, "https://hi.thehyundai.com/x"
+    resp.json = lambda: json.loads(FIREWALL_PAGE)
+    calls = []
+    http.session.get = lambda url, **kw: calls.append(url) or resp
+    with pytest.raises(base.SiteBlockedError):
+        http.get_json("https://hi.thehyundai.com/x")
+    # 방화벽이 막은 요청을 거듭 보내지 않는다
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize(("women_error", "blocked"), [("blocked", True), ("broken", False)])
+def test_run_marks_brand_blocked_only_when_site_blocked_it(tmp_path, monkeypatch, women_error, blocked):
+    from watcher import __main__ as main_mod
+    from watcher.sources.base import SiteBlockedError
+
+    out = tmp_path / "products.json"
+    old = {
+        "generatedAt": "2026-12-31T06:00:00+00:00",
+        "brands": [{"id": "p", "name": "P", "ok": True, "count": 1, "updatedAt": "2026-12-31T06:00:00+00:00"}],
+        "products": [{"id": "p:1", "brand": "p", "gender": "men"}],
+    }
+    out.write_text(json.dumps(old), "utf-8")
+
+    class Feed:
+        def __init__(self, error):
+            self.error = error
+
+        def fetch(self):
+            raise self.error
+
+    errors = {"1": SiteBlockedError("firewall"), "2": SiteBlockedError("firewall") if women_error == "blocked" else RuntimeError("boom")}
+    monkeypatch.setattr(main_mod, "create_source", lambda conf, http: Feed(errors[conf["sex"]]))
+    run([{"id": "p", "name": "P", "source": "x", "men": {"sex": "1"}, "women": {"sex": "2"}}], out, http=object())
+
+    data = json.loads(out.read_text("utf-8"))
+    info = data["brands"][0]
+    assert info["ok"] is False
+    assert info.get("blocked", False) is blocked
+    # 막혀도 이전 상품과 마지막 성공 시각은 그대로 남는다
+    assert [p["id"] for p in data["products"]] == ["p:1"]
+    assert info["updatedAt"] == "2026-12-31T06:00:00+00:00"

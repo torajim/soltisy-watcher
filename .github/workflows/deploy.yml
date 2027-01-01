@@ -25,6 +25,7 @@ jobs:
     outputs:
       failed: ${{ steps.check.outputs.failed }}
       failed_ids: ${{ steps.check.outputs.failed_ids }}
+      blocked: ${{ steps.check.outputs.blocked }}
       crawled: ${{ steps.mode.outputs.crawl }}
     steps:
       - uses: actions/checkout@v7
@@ -84,11 +85,13 @@ jobs:
         id: check
         # 모든 브랜드가 실패하면 Crawl 단계가 실패로 끝나므로, 그때도 실패 목록을 남겨 자동 복구가 돌게 한다
         if: always() && steps.mode.outputs.crawl == 'true' && hashFiles('site/data/products.json') != ''
+        # 사이트가 막은 브랜드(blocked)는 코드로 고칠 수 없으니 실패 목록에서 빼고 따로 알린다
         run: |
-          failed=$(python3 -c "import json; d=json.load(open('site/data/products.json')); print(', '.join(b['name'] for b in d['brands'] if not b['ok']))")
+          failed=$(python3 -c "import json; d=json.load(open('site/data/products.json')); print(', '.join(b['name'] for b in d['brands'] if not b['ok'] and not b.get('blocked')))")
           echo "failed=$failed" >> "$GITHUB_OUTPUT"
-          echo "failed_ids=$(python3 -c "import json; d=json.load(open('site/data/products.json')); print(' '.join(b['id'] for b in d['brands'] if not b['ok']))")" >> "$GITHUB_OUTPUT"
-          python3 -c "import json; d=json.load(open('site/data/products.json')); print('| 브랜드 | 결과 | 상품 수 |\n|---|---|---|'); [print(f\"| {b['name']} | {'✅' if b['ok'] else '❌ 실패 (이전 데이터 유지)'} | {b['count']} |\") for b in d['brands']]" >> "$GITHUB_STEP_SUMMARY"
+          echo "failed_ids=$(python3 -c "import json; d=json.load(open('site/data/products.json')); print(' '.join(b['id'] for b in d['brands'] if not b['ok'] and not b.get('blocked')))")" >> "$GITHUB_OUTPUT"
+          echo "blocked=$(python3 -c "import json; d=json.load(open('site/data/products.json')); print(', '.join(b['name'] for b in d['brands'] if b.get('blocked')))")" >> "$GITHUB_OUTPUT"
+          python3 -c "import json; d=json.load(open('site/data/products.json')); print('| 브랜드 | 결과 | 상품 수 |\n|---|---|---|'); [print(f\"| {b['name']} | {'✅' if b['ok'] else '🚧 사이트가 막음 (이전 데이터 유지)' if b.get('blocked') else '❌ 실패 (이전 데이터 유지)'} | {b['count']} |\") for b in d['brands']]" >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/configure-pages@v6
         if: github.event_name != 'pull_request'
@@ -119,6 +122,7 @@ jobs:
       - uses: actions/github-script@v9
         env:
           FAILED: ${{ needs.build.outputs.failed }}
+          BLOCKED: ${{ needs.build.outputs.blocked }}
           CRAWLED: ${{ needs.build.outputs.crawled }}
           BUILD_RESULT: ${{ needs.build.result }}
           DEPLOY_RESULT: ${{ needs.deploy.result }}
@@ -131,13 +135,34 @@ jobs:
             const buildFailed = process.env.BUILD_RESULT !== "success";
             const deployFailed = process.env.DEPLOY_RESULT !== "success";
 
+            // 사이트가 막은 브랜드는 따로 이슈 하나로 알린다. 막힌 브랜드가 바뀔 때만 알리고, 풀리면 닫는다.
+            const blocked = process.env.BLOCKED;
+            if (process.env.CRAWLED === "true" && !buildFailed) {
+              const blockLabel = "site-blocked";
+              const title = `🚧 사이트가 수집을 막은 브랜드: ${blocked}`;
+              const { data: known } = await github.rest.issues.listForRepo({ owner, repo, labels: blockLabel, state: "open" });
+              const note = `앱에는 직전 데이터를 계속 보여줘요. 매번 다시 확인하고, 풀리면 이 이슈가 자동으로 닫혀요.\n\n[실행 기록 보기](${runUrl})`;
+              if (blocked && !known.length) {
+                try { await github.rest.issues.createLabel({ owner, repo, name: blockLabel, color: "fbca04" }); } catch (e) { /* 이미 있음 */ }
+                await github.rest.issues.create({ owner, repo, title, body: note, labels: [blockLabel], assignees: [owner] });
+              } else if (blocked && known[0].title !== title) {
+                await github.rest.issues.update({ owner, repo, issue_number: known[0].number, title });
+                await github.rest.issues.createComment({ owner, repo, issue_number: known[0].number, body: `지금 막힌 브랜드: **${blocked}**\n\n${note}` });
+              } else if (!blocked) {
+                for (const issue of known) {
+                  await github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body: `✅ 막혔던 브랜드가 다시 수집돼요. ([실행 기록](${runUrl}))` });
+                  await github.rest.issues.update({ owner, repo, issue_number: issue.number, state: "closed", state_reason: "completed" });
+                }
+              }
+            }
+
             const { data: open } = await github.rest.issues.listForRepo({ owner, repo, labels: label, state: "open" });
 
             if (!failed && !buildFailed && !deployFailed) {
               // 크롤링 없이 코드만 배포한 경우엔 수집 상태를 모르니 알림 이슈를 건드리지 않는다
               if (process.env.CRAWLED !== "true") return;
               for (const issue of open) {
-                await github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body: `✅ 모든 브랜드 수집이 정상으로 돌아왔어요. ([실행 기록](${runUrl}))` });
+                await github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body: `✅ ${blocked ? `사이트가 막은 브랜드(${blocked})를 빼고 모두` : "모든 브랜드 수집이"} 정상으로 돌아왔어요. ([실행 기록](${runUrl}))` });
                 await github.rest.issues.update({ owner, repo, issue_number: issue.number, state: "closed", state_reason: "completed" });
               }
               return;

@@ -14,7 +14,7 @@ import re
 
 from ..classify import classify
 from ..models import Product, SizeOption
-from .base import DEFAULT_LIMIT, Http, Source
+from .base import DEFAULT_LIMIT, Http, SiteBlockedError, Source
 
 log = logging.getLogger(__name__)
 
@@ -129,6 +129,8 @@ class TheHyundaiSource(Source):
                     f"{SITE}/proxy/v1/pd/item/uitm/uitmStckList", params={"slitmCd": code}, headers=self._headers(f"{SITE}/product/{code}")
                 )
                 stock = data.get("data") if data.get("result") == "SUCCESS" else None
+            except SiteBlockedError:
+                raise  # 사이트가 막았으면 재고가 빠진 목록을 올리지 않고 브랜드 수집을 실패시킨다
             except Exception as e:  # 재고 하나 실패로 전체를 버리지 않는다
                 log.warning("thehyundai %s 재고 실패: %s", code, e)
                 stock = None
